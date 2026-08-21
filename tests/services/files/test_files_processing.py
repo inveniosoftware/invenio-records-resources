@@ -4,6 +4,7 @@
 
 """File service tests."""
 
+import zipfile
 from io import BytesIO
 from os.path import dirname, join
 from unittest.mock import ANY, MagicMock, call
@@ -76,6 +77,33 @@ def test_zip_meta_extraction(
 
     item = file_service.read_file_metadata(identity_simple, recid, "testzip.zip")
     assert item.data["metadata"] == {"zip_toc_position": 236}
+
+
+@pytest.mark.parametrize(
+    ("limit", "expected_error"),
+    [(12, "Total uncompressed size limit exceeded"), (None, None), (0, None)],
+)
+def test_zip_max_total_uncompressed(app, monkeypatch, limit, expected_error):
+    """Enforce the total size limit unless the configured value disables it."""
+    monkeypatch.setitem(
+        app.config, "RECORDS_RESOURCES_ZIP_MAX_TOTAL_UNCOMPRESSED", limit
+    )
+    archive = BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as zip_file:
+        zip_file.writestr("a.txt", b"12345678")
+        zip_file.writestr("b.txt", b"12345678")
+    archive.seek(0)
+    file_record = MagicMock(key="archive.zip", metadata={})
+    file_record.open_stream.return_value = archive
+
+    with app.app_context():
+        ZipProcessor().process(file_record)
+
+    if expected_error is None:
+        assert file_record.metadata["zip_toc_position"] is not None
+        assert "error" not in file_record.metadata
+    else:
+        assert file_record.metadata == {"error": expected_error}
 
 
 @pytest.mark.parametrize("invalid_content", ["non-zip", "truncated"])
