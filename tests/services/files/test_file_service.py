@@ -7,6 +7,7 @@
 import os
 from io import BytesIO
 from unittest.mock import patch
+from urllib.parse import urlparse
 
 import pytest
 from flask_principal import Identity
@@ -19,6 +20,7 @@ from marshmallow import ValidationError
 from sqlalchemy.exc import OperationalError
 
 from invenio_records_resources.proxies import current_transfer_registry
+from invenio_records_resources.records.dumpers import PartialFileDumper
 from invenio_records_resources.services.errors import (
     FileKeyNotFoundError,
     PermissionDeniedError,
@@ -1063,7 +1065,6 @@ def test_pending_staged_file_skipped_by_dumper_and_manager(
     set_app_config_fn_scoped,
 ):
     """Exclude pending files from dumps and file totals."""
-    from invenio_records_resources.records.dumpers import PartialFileDumper
 
     set_app_config_fn_scoped({"RECORDS_RESOURCES_USE_STAGED_TRANSFER": True})
 
@@ -1800,3 +1801,35 @@ def test_reserved_uploads_do_not_count_towards_total_bytes(
     record = file_service.record_cls.pid.resolve(recid, registered_only=False)
     assert record.files["pending.bin"].has_content is True
     assert record.files.total_bytes == 4
+
+
+def test_fetch_file_with_gzip_content_encoding(
+    file_service,
+    example_file_record,
+    identity_simple,
+    location,
+    http_gzip_server,
+    set_app_config_fn_scoped,
+):
+    """Check that a fetched file served with Content-Encoding: gzip is stored decompressed."""
+
+    url, expected_content = http_gzip_server
+    netloc = urlparse(url).netloc
+    set_app_config_fn_scoped({"RECORDS_RESOURCES_FILES_ALLOWED_DOMAINS": [netloc]})
+
+    recid = example_file_record["id"]
+    file_service.init_files(
+        identity_simple,
+        recid,
+        [{"key": "article.txt", "transfer": {"url": url, "type": "F"}}],
+    )
+
+    db_record = file_service.record_cls.pid.resolve(recid, registered_only=False)
+    fr = db_record.files["article.txt"]
+    fi = fr.object_version.file
+    assert fi.readable is True
+    assert fi.size == len(expected_content)
+
+    content = file_service.get_file_content(identity_simple, recid, "article.txt")
+    with content.get_stream("rb") as stream:
+        assert stream.read() == expected_content

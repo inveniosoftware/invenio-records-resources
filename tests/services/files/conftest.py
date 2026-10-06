@@ -9,6 +9,10 @@ See https://pytest-invenio.readthedocs.io/ for documentation on which test
 fixtures are available.
 """
 
+import gzip
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
 import pytest
 from invenio_cache import current_cache
 
@@ -56,3 +60,38 @@ def cache():
         yield current_cache
     finally:
         current_cache.clear()
+
+
+@pytest.fixture()
+def http_gzip_server():
+    """In-process HTTP server serving a gzip-encoded body.
+
+    Yields a tuple ``(base_url, expected_content)`` where ``base_url`` points to
+    a handler that always responds with ``Content-Encoding: gzip`` and the
+    gzip-compressed form of ``expected_content``.
+    """
+    content = b"test file content\n" * 4096  # big enough to chunk
+    compressed = gzip.compress(content)
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(compressed)))
+            self.end_headers()
+            self.wfile.write(compressed)
+
+        def log_message(self, *args):  # keep test output quiet
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+    try:
+        yield f"http://{host}:{port}/file", content
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+        server.server_close()
