@@ -6,6 +6,7 @@
 
 from io import BytesIO
 from unittest.mock import patch
+from urllib.parse import urlparse
 
 import pytest
 from flask_principal import Identity
@@ -834,3 +835,35 @@ def test_backward_compatibility(
     result = file_service.list_files(identity_simple, recid)
     assert result.entries
     assert len(list(result.entries)) == 0
+
+
+def test_fetch_file_with_gzip_content_encoding(
+    file_service,
+    example_file_record,
+    identity_simple,
+    location,
+    http_gzip_server,
+    set_app_config_fn_scoped,
+):
+    """Check that a fetched file served with Content-Encoding: gzip is stored decompressed."""
+
+    url, expected_content = http_gzip_server
+    netloc = urlparse(url).netloc
+    set_app_config_fn_scoped({"RECORDS_RESOURCES_FILES_ALLOWED_DOMAINS": [netloc]})
+
+    recid = example_file_record["id"]
+    file_service.init_files(
+        identity_simple,
+        recid,
+        [{"key": "article.txt", "transfer": {"url": url, "type": "F"}}],
+    )
+
+    db_record = file_service.record_cls.pid.resolve(recid, registered_only=False)
+    fr = db_record.files["article.txt"]
+    fi = fr.object_version.file
+    assert fi.readable is True
+    assert fi.size == len(expected_content)
+
+    content = file_service.get_file_content(identity_simple, recid, "article.txt")
+    with content.get_stream("rb") as stream:
+        assert stream.read() == expected_content
