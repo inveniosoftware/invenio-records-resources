@@ -256,7 +256,7 @@ class FileResource(ErrorHandlersMixin, Resource):
         if obj is not None and emitter is not None:
             emitter(current_app, record=item._record, obj=obj, via_api=True)
 
-        return item.send_file()
+        return item.send_file(as_attachment=True)
 
     @request_view_args
     def read_archive(self):

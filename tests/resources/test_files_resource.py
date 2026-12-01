@@ -196,6 +196,23 @@ def test_empty_file(client, search_clear, headers, input_data, location):
     assert res.data == b""
 
 
+def test_read_content_filename(client, search_clear, headers, input_data, location):
+    """Test that the original filename is preserved when downloading content."""
+    res = client.post("/mocks", headers=headers, json=input_data)
+    id_ = res.json["id"]
+    client.post(f"/mocks/{id_}/files", headers=headers, json=[{"key": "test.txt"}])
+    client.put(
+        f"/mocks/{id_}/files/test.txt/content",
+        headers={"content-type": "application/octet-stream"},
+        data=BytesIO(b"content"),
+    )
+    client.post(f"/mocks/{id_}/files/test.txt/commit", headers=headers)
+
+    res = client.get(f"/mocks/{id_}/files/test.txt/content", headers=headers)
+    assert res.status_code == 200
+    assert res.headers["Content-Disposition"] == "attachment; filename=test.txt"
+
+
 def test_default_preview_file(app, client, search_clear, headers, input_data, location):
     # Initialize a draft
     res = client.post("/mocks", headers=headers, json=input_data)
