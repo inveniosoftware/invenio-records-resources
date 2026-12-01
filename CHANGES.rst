@@ -9,6 +9,29 @@
 Changes
 =======
 
+Version v11.3.0 (released 2026-12-01)
+
+- feat(container): add enabled/disabled service flag
+    * Add an allow_container flag in FileServiceConfig to control whether
+      the /container endpoint is enabled or returns 404.
+
+- fix(files): refuse zips with too many entries before parsing them
+    * Read only the end of central directory record to count the entries,
+      and refuse archives above RECORDS_RESOURCES_ZIP_MAX_ENTRIES before
+      loading the whole central directory in memory.
+    * Apply the check when listing, extracting and in ZipProcessor.
+
+- fix(files): limit zip central directory size before parsing
+    * Cap the central directory size to 512 bytes per allowed entry, and
+      count the parsed entries too.
+    * Lower RECORDS_RESOURCES_ZIP_MAX_ENTRIES from 10000 to 1000, to align
+      it with PREVIEWER_ZIP_MAX_FILES in invenio-previewer. ZIP files with
+      more entries can no longer be listed or extracted.
+    * Enforce allow_container in the file service too, raising
+      ContainerNotAllowedError.
+    * Return the size of extracted files, so that downloads get a
+      Content-Length header.
+
 Version v11.2.0 (released 2026-11-24)
 
 - chore(setup): bump dependencies
