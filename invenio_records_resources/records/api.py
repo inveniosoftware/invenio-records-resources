@@ -16,6 +16,7 @@ from invenio_records.api import Record as RecordBase
 from invenio_records.dumpers import SearchDumper
 from invenio_records.systemfields import DictField, SystemField, SystemFieldsMixin
 from invenio_records.systemfields.model import ModelField
+from sqlalchemy.orm import joinedload
 
 from .transfer import TransferField
 
@@ -158,7 +159,12 @@ class FileRecord(RecordBase, SystemFieldsMixin):
     def list_by_record(cls, record_id, with_deleted=False):
         """List all record files by record ID."""
         with db.session.no_autoflush:
-            query = cls.model_cls.query.filter(cls.model_cls.record_id == record_id)
+            # Avoid two lazy-load queries per file when reading file details.
+            query = cls.model_cls.query.filter(
+                cls.model_cls.record_id == record_id
+            ).options(
+                joinedload(cls.model_cls.object_version).joinedload(ObjectVersion.file)
+            )
 
             if not with_deleted:
                 query = query.filter(cls.model_cls.is_deleted != True)
