@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2020-2024 CERN.
+# SPDX-FileCopyrightText: 2026 Graz University of Technology.
 # SPDX-License-Identifier: MIT
 
 """Records Models."""
 
 from invenio_db import db
 from invenio_files_rest.models import ObjectVersion
+from sqlalchemy import inspect
 from sqlalchemy.dialects import mysql
 from sqlalchemy.ext.declarative import declared_attr
 from sqlalchemy_utils.types import UUIDType
@@ -64,3 +66,18 @@ class FileRecordModelMixin:
                 unique=True,
             ),
         )
+
+
+class ColumnDumpMixin:
+    """Mixin for SQLAlchemy models to dump column attributes to a dictionary.
+
+    Intended to be used alongside actual SQLAlchemy ``Model`` classes
+    (e.g. ``class MyModel(db.Model, ColumnDumpMixin):``).
+    """
+
+    def dump(self):
+        """Dump the model's mapped column attributes to a dictionary.
+
+        :return: Dictionary mapping each column attribute key to its value.
+        """
+        return {c.key: getattr(self, c.key) for c in inspect(self).mapper.column_attrs}
