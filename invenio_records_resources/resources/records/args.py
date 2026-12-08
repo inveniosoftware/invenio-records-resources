@@ -4,6 +4,7 @@
 
 """Schemas for parameter parsing."""
 
+from flask import current_app
 from flask_resources.parsers import MultiDictSchema
 from marshmallow import ValidationError, fields, post_load, validate, validates
 
@@ -17,7 +18,11 @@ class SearchRequestArgsSchema(MultiDictSchema):
     page = fields.Int(validate=validate.Range(min=1))
     size = fields.Int(validate=validate.Range(min=1))
 
-    max_page_size = None  # to be set in context by sub-classes
+    max_page_size = None
+    """Max page size of this endpoint.
+
+    Sub-classes can set it to override ``RECORDS_RESOURCES_SEARCH_MAX_PAGE_SIZE``.
+    """
 
     @post_load(pass_original=True)
     def facets(self, data, original_data=None, **kwargs):
@@ -30,7 +35,8 @@ class SearchRequestArgsSchema(MultiDictSchema):
     @validates("size")
     def validate_max_page_size(self, value):
         """Validate maximum page size."""
-        if self.max_page_size and value > self.max_page_size:
-            raise ValidationError(
-                f"Page size cannot be greater than {self.max_page_size}."
-            )
+        max_page_size = self.max_page_size or current_app.config.get(
+            "RECORDS_RESOURCES_SEARCH_MAX_PAGE_SIZE"
+        )
+        if max_page_size and value > max_page_size:
+            raise ValidationError(f"Page size cannot be greater than {max_page_size}.")

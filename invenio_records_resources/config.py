@@ -9,6 +9,19 @@ SITE_UI_URL = "https://127.0.0.1:5000"
 
 SITE_API_URL = "https://127.0.0.1:5000/api"
 
+RECORDS_RESOURCES_SEARCH_MAX_PAGE_SIZE = None
+"""Max number of results per page (``size``) that a REST API search accepts.
+
+Larger requests are refused with a 400 error. Set it to protect the API workers:
+without it, ``size`` is only capped by the max results window of the search
+(``default_max_results``, 10000 by default), so a single request can make the
+server fetch and serialize that many records. ``None`` disables the limit.
+
+It applies to the request arguments of the REST API only, not to searches made
+through the services in Python. A resource can set its own limit with
+``max_page_size`` on its ``SearchRequestArgsSchema`` sub-class.
+"""
+
 RECORDS_RESOURCES_FILES_ALLOWED_DOMAINS = []
 """Explicitly allowed domains for external file fetching.
 

@@ -82,7 +82,29 @@ def test_pagination_size(client, headers, search_options, three_indexed_records)
     response = client.get("/mocks?size=0", headers=headers)
     assert response.status_code == 400
 
-    # NOTE: There are no invalid sizes. Size is always capped by max results
+    # NOTE: Without RECORDS_RESOURCES_SEARCH_MAX_PAGE_SIZE, there are no invalid
+    #       sizes: size is capped by max results.
+    response = client.get("/mocks?size=100000", headers=headers)
+    assert_hits_len(response, 3)
+
+
+def test_pagination_max_page_size(app, client, headers, three_indexed_records):
+    app.config["RECORDS_RESOURCES_SEARCH_MAX_PAGE_SIZE"] = 2
+    try:
+        response = client.get("/mocks?size=2", headers=headers)
+        assert_hits_len(response, 2)
+
+        response = client.get("/mocks?size=3", headers=headers)
+        assert response.status_code == 400
+
+        response = client.get("/mocks?page=1&size=100000", headers=headers)
+        assert response.status_code == 400
+
+        # The default page size of the service is not checked
+        response = client.get("/mocks", headers=headers)
+        assert_hits_len(response, 3)
+    finally:
+        app.config["RECORDS_RESOURCES_SEARCH_MAX_PAGE_SIZE"] = None
 
 
 def test_pagination_page_and_size(client, headers, three_indexed_records):
