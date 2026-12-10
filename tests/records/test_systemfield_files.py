@@ -9,6 +9,7 @@ from io import BytesIO
 
 from invenio_files_rest.models import Bucket, FileInstance, ObjectVersion
 from invenio_records.systemfields import ConstantField, ModelField
+from sqlalchemy import event
 
 from invenio_records_resources.records.dumpers import PartialFileDumper
 from invenio_records_resources.records.systemfields.files import FilesField
@@ -367,6 +368,46 @@ def test_record_files_copy(base_app, db, location):
     dst.files.sync(src.files)
     assert dst.files.default_preview is None
     assert dst.files.order == []
+
+
+def test_record_files_query_count_independent_of_file_count(base_app, db, location):
+    """Reading file entries, sizes and content state does not query per file."""
+
+    def create(num_files):
+        record = Record2.create({})
+        for i in range(num_files):
+            record.files[f"f{i}.txt"] = BytesIO(b"x" * (i + 1))
+        # A file record without an object version (e.g. a pending upload)
+        record.files["pending.txt"] = {"metadata": {}}
+        record.commit()
+        db.session.commit()
+        return record.id
+
+    def read(record_id):
+        db.session.expunge_all()
+        statements = []
+
+        def listener(conn, cursor, statement, *args):
+            statements.append(statement)
+
+        event.listen(db.engine, "before_cursor_execute", listener)
+        try:
+            files = Record2.get_record(record_id).files
+            total_bytes = files.total_bytes
+            keys = {key for key, rf in files.entries.items() if rf.has_content}
+        finally:
+            event.remove(db.engine, "before_cursor_execute", listener)
+        return len(statements), total_bytes, keys, set(files.keys())
+
+    small_queries, small_bytes, small_content, small_keys = read(create(1))
+    large_queries, large_bytes, large_content, large_keys = read(create(5))
+
+    assert small_queries == large_queries
+    assert (small_bytes, large_bytes) == (1, 1 + 2 + 3 + 4 + 5)
+    assert large_content == {f"f{i}.txt" for i in range(5)}
+    assert large_keys == large_content | {"pending.txt"}
+    assert small_keys == {"f0.txt", "pending.txt"}
+    assert small_content == {"f0.txt"}
 
 
 def test_record_files_copy_disabled(base_app, db, location):
