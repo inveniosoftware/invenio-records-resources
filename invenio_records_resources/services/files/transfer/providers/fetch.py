@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2021-2024 CERN.
 # SPDX-FileCopyrightText: 2025 CESNET.
+# SPDX-FileCopyrightText: 2026 Graz University of Technology.
 # SPDX-License-Identifier: MIT
 
 """Fetch transfer provider."""
@@ -40,7 +41,7 @@ class FetchTransfer(RemoteTransferBase):
         error = fields.Str(dump_only=True)
 
         @validates("url")
-        def validate_names(self, value):
+        def validate_names(self, value, **kwargs):
             """Validate the domain of the URI is allowed."""
             # checking if storage class and uri are compatible is a
             # business logic concern, not a schema concern.

@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2020 CERN.
 # SPDX-FileCopyrightText: 2020 Northwestern University.
+# SPDX-FileCopyrightText: 2026 Graz University of Technology.
 # SPDX-License-Identifier: MIT
 
 """Schemas for parameter parsing."""
@@ -28,7 +29,7 @@ class SearchRequestArgsSchema(MultiDictSchema):
         return data
 
     @validates("size")
-    def validate_max_page_size(self, value):
+    def validate_max_page_size(self, value, **kwargs):  # data_key
         """Validate maximum page size."""
         if self.max_page_size and value > self.max_page_size:
             raise ValidationError(
