@@ -5,6 +5,7 @@
 """Relations system field."""
 
 from invenio_db import db
+from invenio_pidstore.errors import PIDDoesNotExistError
 from invenio_pidstore.models import PersistentIdentifier
 from invenio_records.systemfields.relations import (
     InvalidRelationValue,
@@ -12,6 +13,7 @@ from invenio_records.systemfields.relations import (
     NestedListRelation,
     RelationBase,
 )
+from sqlalchemy.orm.exc import NoResultFound
 
 
 class PIDRelation(RelationBase):
@@ -36,8 +38,7 @@ class PIDRelation(RelationBase):
             db.session.expunge(obj.model)
             self.cache[id_] = obj
             return obj
-            # TODO: there's many ways PID resolution can fail...
-        except Exception:
+        except (PIDDoesNotExistError, NoResultFound):
             return None
 
     def parse_value(self, value):
