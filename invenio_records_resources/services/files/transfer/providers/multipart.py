@@ -195,6 +195,10 @@ class MultipartTransfer(Transfer):
         if not size:
             raise TransferException("Multipart file transfer requires file size.")
 
+        # The parts might be uploaded directly to the storage, so the limit has
+        # to be enforced here.
+        self.check_size_limit(record.bucket, size)
+
         file_record = super().init_file(record, file_metadata)
 
         # create the object version and associated file instance that holds the storage_class
@@ -233,6 +237,10 @@ class MultipartTransfer(Transfer):
             checksum,
             storage_class=storage_class,
         )
+
+        # Reserve the space. The size was not known when the file instance was
+        # set on the object version. It is released when the file is deleted.
+        version.bucket.size += size
 
         self.uow.register(ModelCommitOp(file_instance))
         self.uow.register(RecordCommitOp(file_record))

@@ -676,6 +676,73 @@ def test_multipart_file_upload_local_storage(
     assert result.file_id == "article.txt"
 
 
+def _multipart_file(key, size):
+    """Metadata of a file uploaded in two parts."""
+    return {
+        "key": key,
+        "size": size,
+        "transfer": {"type": "M", "parts": 2, "part_size": 10},
+    }
+
+
+@pytest.mark.parametrize("quota", [{"quota_size": 15}, {"max_file_size": 15}])
+def test_multipart_file_above_size_limit(
+    file_service, location, example_file_record, identity_simple, db, quota
+):
+    """A multipart file above the limit is refused before any part is sent."""
+    recid = example_file_record["id"]
+    bucket = example_file_record.files.bucket
+    for name, value in quota.items():
+        setattr(bucket, name, value)
+    db.session.commit()
+
+    with pytest.raises(FileSizeError):
+        file_service.init_files(
+            identity_simple, recid, [_multipart_file("article.txt", 17)]
+        )
+
+    result = file_service.list_files(identity_simple, recid)
+    assert list(result.entries) == []
+    assert bucket.size == 0
+
+
+def test_multipart_files_use_quota(
+    file_service, location, example_file_record, identity_simple, db
+):
+    """Multipart files take up the quota from their initialization."""
+    recid = example_file_record["id"]
+    bucket = example_file_record.files.bucket
+    bucket.quota_size = 30
+    db.session.commit()
+
+    def init(key):
+        file_service.init_files(identity_simple, recid, [_multipart_file(key, 17)])
+
+    init("first.txt")
+    assert bucket.size == 17
+
+    # There is no space left for another one
+    with pytest.raises(FileSizeError):
+        init("second.txt")
+    assert bucket.size == 17
+
+    # The size is not counted again when the file is uploaded and committed
+    for part, content in ((1, b"test file "), (2, b"content")):
+        file_service.set_multipart_file_content(
+            identity_simple, recid, "first.txt", part, BytesIO(content), len(content)
+        )
+    file_service.commit_file(identity_simple, recid, "first.txt")
+    assert bucket.size == 17
+
+    # The space is released when a file is deleted, either finished or pending
+    file_service.delete_file(identity_simple, recid, "first.txt")
+    assert bucket.size == 0
+    init("second.txt")
+    assert bucket.size == 17
+    file_service.delete_file(identity_simple, recid, "second.txt")
+    assert bucket.size == 0
+
+
 #
 # External remote files
 #

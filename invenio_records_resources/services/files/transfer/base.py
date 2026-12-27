@@ -77,18 +77,29 @@ class Transfer(ABC):
             return self._file_record
         return self.record.files[self.key]
 
-    def set_file_content(self, stream, content_length):
-        """Set file content."""
-        bucket = self.record.files.bucket
+    @staticmethod
+    def check_size_limit(bucket, size):
+        """Check that a file of the given size fits in the bucket.
 
+        :param bucket: The bucket where the file will be stored.
+        :param size: The size of the file, or None if it is not known yet.
+        :returns: The size limit of the bucket, or None if there is no limit.
+        :raises FileSizeError: If the size is above the limit.
+        """
         size_limit = bucket.size_limit
-        if content_length and size_limit and content_length > size_limit:
+        if size and size_limit and size > size_limit:
             desc = (
                 _("File size limit exceeded.")
                 if isinstance(size_limit, int)
                 else size_limit.reason
             )
             raise FileSizeError(description=desc)
+        return size_limit
+
+    def set_file_content(self, stream, content_length):
+        """Set file content."""
+        bucket = self.record.files.bucket
+        size_limit = self.check_size_limit(bucket, content_length)
 
         try:
             obj = self.file_record.object_version
