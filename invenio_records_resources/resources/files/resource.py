@@ -84,8 +84,13 @@ def set_max_content_length(func):
         # form posts on a small value the request.max_content_length
         # for file uploads is set here to the
         # FILES_REST_DEFAULT_MAX_FILE_SIZE
-        request.max_content_length = current_app.config.get(
-            "FILES_REST_DEFAULT_MAX_FILE_SIZE", 10**10
+        # The legacy setting is defined as None by invenio-files-rest
+        # when it is not configured, so a dict.get default never applies
+        # and Flask would fall back to the global MAX_CONTENT_LENGTH.
+        # Treat None the same as unset.
+        max_file_size = current_app.config.get("FILES_REST_DEFAULT_MAX_FILE_SIZE")
+        request.max_content_length = (
+            10**10 if max_file_size is None else max_file_size
         )
         return func(*args, **kwargs)
 
